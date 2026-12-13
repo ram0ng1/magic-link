@@ -1,11 +1,14 @@
 import app from 'flarum/forum/app';
 import { extend, override } from 'flarum/common/extend';
 import Button from 'flarum/common/components/Button';
+import Stream from 'flarum/common/utils/Stream';
 import type Mithril from 'mithril';
 import type ItemList from 'flarum/common/utils/ItemList';
 
 import {
   addCodeFields,
+  addSecondFactorFields,
+  codeFirst,
   createState,
   honeypotField,
   passwordless,
@@ -15,8 +18,10 @@ import {
   recaptchaReset,
   requestCode,
   resentAlert,
+  secondFactorExpired,
   submitButton,
   verifyCode,
+  verifySecondFactor,
 } from '../utils/magicLink';
 
 /**
@@ -26,13 +31,34 @@ import {
  *
  * - Sem senha: e-mail ou nome de usuário → código.
  * - Com a senha permitida no admin: o formulário de senha de sempre, com um
- *   link embaixo do e-mail que manda o código.
+ *   link embaixo do e-mail que manda o código; ou, com "pedir primeiro o
+ *   código", o contrário: e-mail → código, com um link para usar a senha.
+ * - Conta com app autenticador (ianm/twofactor): depois do código, o do app.
  *
  * LogInModal é carregado sob demanda no 2.x, então é estendido pelo caminho do módulo.
  */
 export default function extendLogInModal() {
   extend('flarum/forum/components/LogInModal', 'oninit', function (this: any) {
     this.magicLink = createState();
+
+    // "Entrar com minha senha" no modo código primeiro.
+    this.magicLinkWithPassword = false;
+
+    // O passo do app autenticador; o link do e-mail e o cadastro abrem o modal já nele.
+    this.magicLinkTwoFactor = !!this.attrs.magicLinkTwoFactor;
+    this.magicLinkTwoFactorCode = Stream('');
+
+    // O formulário pede só o e-mail e manda o código (sem senha, ou código primeiro).
+    this.magicLinkCodeMode = () => passwordless() || (codeFirst() && !this.magicLinkWithPassword);
+
+    this.magicLinkStartTwoFactor = () => {
+      this.magicLinkTwoFactor = true;
+      this.magicLinkTwoFactorCode('');
+      this.loading = false;
+
+      m.redraw.sync();
+      this.$('[name=magicLinkTwoFactorCode]').trigger('focus');
+    };
 
     this.magicLinkSend = (resend: boolean) => {
       const state = this.magicLink;
@@ -76,7 +102,11 @@ export default function extendLogInModal() {
   extend('flarum/forum/components/LogInModal', 'fields', function (this: any, items: ItemList<Mithril.Children>) {
     const state = this.magicLink;
 
-    if (state.ref) {
+    if (this.magicLinkTwoFactor) {
+      ['identification', 'password', 'remember', 'canelaForgot', 'recaptcha'].forEach((key) => items.remove(key));
+
+      addSecondFactorFields(items, this.magicLinkTwoFactorCode, this.loading);
+    } else if (state.ref) {
       // O "Esqueci minha senha" que o Canela põe no formulário.
       ['identification', 'password', 'remember', 'canelaForgot'].forEach((key) => items.remove(key));
 
@@ -98,6 +128,31 @@ export default function extendLogInModal() {
       if (passwordless()) {
         items.remove('password');
         items.remove('canelaForgot');
+      } else if (this.magicLinkCodeMode()) {
+        items.remove('password');
+        items.remove('canelaForgot');
+
+        // Embaixo do e-mail, como o link do código no modo senha primeiro.
+        items.add(
+          'magicLinkUsePassword',
+          <div className="Form-group MagicLink-useCode">
+            <Button
+              className="Button Button--text Button--link"
+              type="button"
+              disabled={this.loading}
+              onclick={() => {
+                this.magicLinkWithPassword = true;
+                this.alertAttrs = null;
+
+                m.redraw.sync();
+                this.$('[name=password]').trigger('focus');
+              }}
+            >
+              {app.translator.trans('ramon-magic-link.forum.log_in.use_password_link')}
+            </Button>
+          </div>,
+          25
+        );
       } else if (items.has('identification')) {
         // Entre o e-mail e a senha (prioridades 30 e 20 no core).
         items.add(
@@ -113,11 +168,14 @@ export default function extendLogInModal() {
     }
 
     // Outra extensão (o modo só OAuth da fof/oauth, por exemplo) pode ter tirado o botão.
-    if (items.has('submit') && (state.ref || passwordless())) {
-      items.setContent(
-        'submit',
-        submitButton(state.ref ? 'ramon-magic-link.forum.code.submit_button' : 'ramon-magic-link.forum.log_in.submit_button', this.loading)
-      );
+    if (items.has('submit') && (this.magicLinkTwoFactor || state.ref || this.magicLinkCodeMode())) {
+      const key = this.magicLinkTwoFactor
+        ? 'ramon-magic-link.forum.two_factor.submit_button'
+        : state.ref
+          ? 'ramon-magic-link.forum.code.submit_button'
+          : 'ramon-magic-link.forum.log_in.submit_button';
+
+      items.setContent('submit', submitButton(key, this.loading));
     }
   });
 
@@ -129,9 +187,31 @@ export default function extendLogInModal() {
   });
 
   override('flarum/forum/components/LogInModal', 'onsubmit', function (this: any, original: (e: SubmitEvent) => void, e: any) {
-    if (!this.magicLink.ref && !passwordless()) return original(e);
+    if (!this.magicLinkTwoFactor && !this.magicLink.ref && !this.magicLinkCodeMode()) return original(e);
 
     e.preventDefault();
+
+    if (this.magicLinkTwoFactor) {
+      this.loading = true;
+      this.alertAttrs = null;
+
+      verifySecondFactor(this.magicLinkTwoFactorCode().trim(), (error) => {
+        // O código do e-mail já foi gasto: volta ao começo para pedir outro.
+        if (secondFactorExpired(error)) {
+          this.magicLinkTwoFactor = false;
+          this.magicLink.ref = null;
+        }
+
+        this.onerror(error);
+      }).then(
+        () => window.location.reload(),
+        () => {
+          this.loaded();
+          this.$('[name=magicLinkTwoFactorCode]').trigger('select');
+        }
+      );
+      return;
+    }
 
     if (!this.magicLink.ref) {
       this.magicLinkSend(false);
@@ -142,13 +222,21 @@ export default function extendLogInModal() {
     this.alertAttrs = null;
 
     // O código de login só entra em conta que já existe.
-    verifyCode(this.magicLink, this.onerror.bind(this)).then(() => window.location.reload(), this.loaded.bind(this));
+    verifyCode(this.magicLink, this.onerror.bind(this)).then((result) => {
+      if (result.action === 'two_factor') {
+        this.magicLinkStartTwoFactor();
+        return;
+      }
+
+      window.location.reload();
+    }, this.loaded.bind(this));
   });
 
   // O core seleciona a senha quando o e-mail já vem preenchido; sem senha ela não existe.
   override('flarum/forum/components/LogInModal', 'onready', function (this: any, original: () => void) {
+    if (this.magicLinkTwoFactor) return this.$('[name=magicLinkTwoFactorCode]').trigger('focus');
     if (this.magicLink.ref) return this.$('[name=code]').trigger('focus');
-    if (!passwordless()) return original();
+    if (!this.magicLinkCodeMode()) return original();
 
     this.$('[name=identification]').trigger('select');
   });

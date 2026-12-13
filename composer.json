@@ -43,7 +43,8 @@
     },
     "suggest": {
         "flarum/gdpr": "Account erasure without asking for a password that the member does not have.",
-        "fof/recaptcha": "Asks for the reCAPTCHA before sending a sign in or sign up code."
+        "fof/recaptcha": "Asks for the reCAPTCHA before sending a sign in or sign up code.",
+        "ianm/twofactor": "Asks members with an authenticator app for its code after the email code or link."
     },
     "autoload": {
         "psr-4": {
@@ -65,7 +66,8 @@
             },
             "optional-dependencies": [
                 "flarum/gdpr",
-                "fof/recaptcha"
+                "fof/recaptcha",
+                "ianm/twofactor"
             ]
         },
         "flarum-cli": {
@@ -104,7 +106,7 @@
     },
     "config": {
         "platform": {
-            "php": "8.3.36"
+            "php": "8.3.37"
         }
     },
     "minimum-stability": "dev",

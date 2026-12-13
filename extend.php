@@ -38,6 +38,7 @@ return [
 
     (new Extend\Settings())
         ->default('ramon-magic-link.allow_password', false)
+        ->default('ramon-magic-link.code_first', false)
         ->default('ramon-magic-link.token_lifetime', MagicLink::MAX_LIFETIME),
 
     (new Extend\ApiResource(ForumResource::class))
@@ -76,6 +77,7 @@ return [
 
     (new Extend\Routes('forum'))
         ->post('/magic-link/verify', 'magic-link.verify', Forum\Controller\VerifyCodeController::class)
+        ->post('/magic-link/two-factor', 'magic-link.two-factor', Forum\Controller\SecondFactorController::class)
         ->get('/magic-link/{token:[A-Za-z0-9]+}', 'magic-link.confirm', Forum\Controller\MagicLinkViewController::class)
         ->post('/magic-link/{token:[A-Za-z0-9]+}', 'magic-link.confirm.submit', Forum\Controller\MagicLinkController::class),
 
@@ -83,6 +85,9 @@ return [
     (new Extend\Conditional())
         ->whenExtensionEnabled('fof-recaptcha', fn () => [
             (new Extend\ServiceProvider())->register(Integration\Recaptcha\RecaptchaServiceProvider::class),
+        ])
+        ->whenExtensionEnabled('ianm-twofactor', fn () => [
+            (new Extend\ServiceProvider())->register(Integration\TwoFactor\TwoFactorServiceProvider::class),
         ]),
 
 ];

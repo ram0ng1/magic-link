@@ -14,6 +14,15 @@ export default [
     )
     .setting(
       () => ({
+        setting: 'ramon-magic-link.code_first',
+        type: 'boolean',
+        label: app.translator.trans('ramon-magic-link.admin.settings.code_first_label'),
+        help: app.translator.trans('ramon-magic-link.admin.settings.code_first_help'),
+      }),
+      15
+    )
+    .setting(
+      () => ({
         setting: 'ramon-magic-link.token_lifetime',
         type: 'number',
         min: 5,

@@ -25,7 +25,8 @@ use Ramon\MagicLink\Token\TokenProvider;
 
 /**
  * POST /magic-link/{token}: o botão da página do link. Conta existente entra
- * e volta para o fórum; e-mail novo volta com o SignUpModal aberto.
+ * e volta para o fórum; e-mail novo volta com o SignUpModal aberto; conta
+ * com app autenticador volta com o LogInModal pedindo o código dele.
  */
 class MagicLinkController implements RequestHandlerInterface
 {
@@ -49,6 +50,13 @@ class MagicLinkController implements RequestHandlerInterface
         }
 
         $response = new RedirectResponse($this->url->to('forum')->base());
+
+        // Conta com app autenticador: o fórum abre o login no passo do código dele.
+        if ($result->needsSecondFactor()) {
+            $request->getAttribute('session')->put(MagicSignIn::PENDING_SHOW_KEY, true);
+
+            return $response;
+        }
 
         if (! $result->isLogin()) {
             MagicSignIn::rememberRegistration($request->getAttribute('session'), $result);

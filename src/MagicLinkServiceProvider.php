@@ -20,10 +20,13 @@ class MagicLinkServiceProvider extends AbstractServiceProvider
         // Checagens extras antes de mandar o código; as integrações acrescentam as delas.
         $this->container->singleton('ramon-magic-link.request_guards', fn () => []);
 
+        // A integração com a ianm/twofactor troca por um que pede o app autenticador.
+        $this->container->bind(Auth\SecondFactor::class, Auth\NoSecondFactor::class);
+
         // Como o /login do core, as rotas de entrar continuam abertas no modo
         // de manutenção; o resto do fórum segue bloqueado para quem não é admin.
         $this->container->extend('flarum.forum.maintenance_route_exclusions', function (array $routes) {
-            return array_merge($routes, ['magic-link.verify', 'magic-link.confirm', 'magic-link.confirm.submit']);
+            return array_merge($routes, ['magic-link.verify', 'magic-link.two-factor', 'magic-link.confirm', 'magic-link.confirm.submit']);
         });
     }
 }

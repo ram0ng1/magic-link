@@ -11,6 +11,7 @@
 
 namespace Ramon\MagicLink\Auth;
 
+use Carbon\Carbon;
 use Flarum\Foundation\DispatchEventsTrait;
 use Flarum\Http\AccessToken;
 use Flarum\Http\RememberAccessToken;
@@ -21,6 +22,7 @@ use Flarum\User\RegistrationToken;
 use Flarum\User\User;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface;
 use Ramon\MagicLink\MagicLink;
 use Ramon\MagicLink\Token\InvalidMagicTokenException;
@@ -36,11 +38,23 @@ class MagicSignIn
 {
     use DispatchEventsTrait;
 
+    /** O login que espera o segundo fator, na sessão de quem usou o código. */
+    public const PENDING_KEY = 'magic-link.two_factor';
+
+    /** O link do e-mail volta para o fórum, que abre o passo do segundo fator. */
+    public const PENDING_SHOW_KEY = 'magic-link.two_factor_show';
+
+    public const PENDING_MINUTES = 10;
+
+    /** Errou isso tudo: volta ao começo, com um código novo do e-mail. */
+    public const PENDING_MAX_ATTEMPTS = 5;
+
     public function __construct(
         protected SessionAuthenticator $authenticator,
         protected Dispatcher $events,
         protected MagicLink $magicLink,
-        protected TokenProvider $tokens
+        protected TokenProvider $tokens,
+        protected SecondFactor $secondFactor
     ) {
     }
 
@@ -62,7 +76,14 @@ class MagicSignIn
         }
 
         if ($user) {
-            return $this->logIn($user, $token, $request);
+            $remember = (bool) $token->dataValue('remember');
+
+            // Conta que nunca confirmou o e-mail perde o segundo fator no logIn().
+            if ($user->is_email_confirmed && $this->secondFactor->required($user)) {
+                return $this->deferLogIn($user, $remember, $request);
+            }
+
+            return $this->logIn($user, $remember, $request);
         }
 
         $username = $token->dataValue('username');
@@ -78,7 +99,75 @@ class MagicSignIn
         return MagicSignInResult::register($registration, $token->email, is_string($username) ? $username : '');
     }
 
-    protected function logIn(User $user, MagicToken $token, ServerRequestInterface $request): MagicSignInResult
+    /**
+     * O código do e-mail já foi gasto; só falta o do segundo fator, nesta
+     * mesma sessão e por pouco tempo.
+     */
+    protected function deferLogIn(User $user, bool $remember, ServerRequestInterface $request): MagicSignInResult
+    {
+        /** @var Session $session */
+        $session = $request->getAttribute('session');
+
+        $session->put(self::PENDING_KEY, [
+            'userId' => $user->id,
+            'email' => $user->email,
+            'remember' => $remember,
+            'expiresAt' => Carbon::now()->addMinutes(self::PENDING_MINUTES)->getTimestamp(),
+            'attempts' => 0,
+        ]);
+
+        return MagicSignInResult::twoFactor();
+    }
+
+    /**
+     * O código do segundo fator. Devolve null se ele estiver errado e ainda
+     * houver tentativas.
+     *
+     * @throws InvalidMagicTokenException nada pendente, vencido ou tentativas esgotadas
+     * @throws \Flarum\Post\Exception\FloodingException
+     */
+    public function completeSecondFactor(#[\SensitiveParameter] string $code, ServerRequestInterface $request): ?MagicSignInResult
+    {
+        /** @var Session $session */
+        $session = $request->getAttribute('session');
+        $pending = $session->get(self::PENDING_KEY);
+
+        if (! is_array($pending) || (int) Arr::get($pending, 'expiresAt', 0) <= Carbon::now()->getTimestamp()) {
+            $session->forget(self::PENDING_KEY);
+
+            throw new InvalidMagicTokenException();
+        }
+
+        $user = User::query()->find(Arr::get($pending, 'userId'));
+
+        // O e-mail mudou ou o segundo fator saiu nesse meio tempo: recomeça.
+        if (! $user || strcasecmp($user->email, (string) Arr::get($pending, 'email')) !== 0 || ! $this->secondFactor->required($user)) {
+            $session->forget(self::PENDING_KEY);
+
+            throw new InvalidMagicTokenException();
+        }
+
+        // Conta antes de conferir, para que pedidos ao mesmo tempo não passem do limite.
+        $pending['attempts'] = (int) Arr::get($pending, 'attempts', 0) + 1;
+
+        if ($pending['attempts'] > self::PENDING_MAX_ATTEMPTS) {
+            $session->forget(self::PENDING_KEY);
+
+            throw new InvalidMagicTokenException();
+        }
+
+        $session->put(self::PENDING_KEY, $pending);
+
+        if (! $this->secondFactor->verify($user, $code, $request)) {
+            return null;
+        }
+
+        $session->forget(self::PENDING_KEY);
+
+        return $this->logIn($user, (bool) Arr::get($pending, 'remember'), $request);
+    }
+
+    protected function logIn(User $user, bool $remember, ServerRequestInterface $request): MagicSignInResult
     {
         // Conta que nunca confirmou o e-mail pode ter sido criada por outra
         // pessoa com o endereço de quem agora prova ser o dono. Antes de
@@ -87,6 +176,7 @@ class MagicSignIn
             $user->password = '';
             AccessToken::query()->where('user_id', $user->id)->delete();
             $user->loginProviders()->delete();
+            $this->secondFactor->forget($user);
         }
 
         // O código chegou no e-mail da conta: isso confirma o endereço.
@@ -99,7 +189,7 @@ class MagicSignIn
         $user->save();
         $this->dispatchEventsFor($user);
 
-        $accessToken = $token->dataValue('remember')
+        $accessToken = $remember
             ? RememberAccessToken::generate($user->id)
             : SessionAccessToken::generate($user->id);
 

@@ -32,6 +32,11 @@ final readonly class MagicSignInResult
         return new self('login', user: $user, accessToken: $accessToken);
     }
 
+    public static function twoFactor(): self
+    {
+        return new self('two_factor');
+    }
+
     public static function register(RegistrationToken $registration, string $email, string $username): self
     {
         return new self('register', registration: $registration, email: $email, username: $username);
@@ -42,11 +47,17 @@ final readonly class MagicSignInResult
         return $this->action === 'login';
     }
 
+    /** Falta o código do segundo fator (o app autenticador). */
+    public function needsSecondFactor(): bool
+    {
+        return $this->action === 'two_factor';
+    }
+
     /** @return array<string, string> */
     public function toArray(): array
     {
-        if ($this->isLogin()) {
-            return ['action' => 'login'];
+        if ($this->isLogin() || $this->needsSecondFactor()) {
+            return ['action' => $this->action];
         }
 
         return [

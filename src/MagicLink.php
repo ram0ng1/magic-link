@@ -37,6 +37,15 @@ class MagicLink
         return ! $this->settings->get('ramon-magic-link.allow_password');
     }
 
+    /**
+     * Com a senha permitida, o login pede primeiro o código do e-mail e deixa
+     * a senha como alternativa.
+     */
+    public function codeFirst(): bool
+    {
+        return ! $this->passwordless() && (bool) $this->settings->get('ramon-magic-link.code_first');
+    }
+
     public function lifetimeMinutes(): int
     {
         $minutes = (int) $this->settings->get('ramon-magic-link.token_lifetime');

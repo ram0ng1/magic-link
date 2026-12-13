@@ -40,6 +40,29 @@ class PasswordlessTest extends MagicLinkTestCase
         $this->assertSame(200, $this->logIn());
     }
 
+    private function codeFirst(): bool
+    {
+        return json_decode((string) $this->send($this->request('GET', '/api'))->getBody(), true)['data']['attributes']['magicLinkCodeFirst'];
+    }
+
+    public function test_codigo_primeiro_nao_vale_sem_senha(): void
+    {
+        $this->setting('ramon-magic-link.code_first', '1');
+
+        $this->assertFalse($this->codeFirst());
+    }
+
+    public function test_codigo_primeiro_com_a_senha_permitida(): void
+    {
+        $this->setting('ramon-magic-link.allow_password', '1');
+        $this->setting('ramon-magic-link.code_first', '1');
+
+        $this->assertTrue($this->codeFirst());
+
+        // A senha continua valendo como alternativa.
+        $this->assertSame(200, $this->logIn());
+    }
+
     public function test_esqueci_a_senha_nao_gera_token_e_o_reset_some(): void
     {
         $forgot = $this->send($this->request('POST', '/api/forgot', ['json' => ['email' => 'normal@machine.local']]));

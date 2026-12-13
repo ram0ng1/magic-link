@@ -17,7 +17,7 @@
 
 Members type their email (or username) and get a 6-digit code and a sign in link by email. Typing the code or clicking the link signs them in. Signing up works the same way: username and email, a code to confirm the address, and the account is created already confirmed.
 
-Password login can stay on as an option, with "Email me a one-time login code" right under the email field. Everything uses Flarum's own log in and sign up modals, so the default theme, Avocado and Canela keep their look.
+Password login can stay on as an option, with "Email me a one-time login code" right under the email field. Or turn it around with **Ask for the email code first**: the log in window asks only for the email and sends a code, and "Log in with my password instead" brings the password back. Everything uses Flarum's own log in and sign up modals, so the default theme, Avocado and Canela keep their look.
 
 ## What it does
 
@@ -29,6 +29,7 @@ Password login can stay on as an option, with "Email me a one-time login code" r
 - The same answer for emails with and without an account, limits per IP and per email that count requests rather than accounts, and a honeypot for bots
 - An account that was never confirmed loses whatever its creator left behind (password, sessions, social logins) when the real owner confirms it by code
 - Sign up still finishes through Flarum's registration, so fields added by other extensions (terms, profile) and social sign in (fof/oauth) keep working
+- Works with ianm/twofactor: members who turned on an authenticator app type its code (or a backup code) after the email code or link, so the email alone doesn't skip their second factor
 - Works with fof/recaptcha: asking for a sign in or sign up code needs the reCAPTCHA, following its sign in and sign up options (checkbox, invisible and v3)
 
 ## Installation
