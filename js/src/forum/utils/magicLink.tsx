@@ -13,10 +13,7 @@ export { passwordless };
 
 export type MagicLinkType = 'signin' | 'signup' | 'reauth';
 
-export type VerifyResult =
-  | { action: 'login' }
-  | { action: 'two_factor' }
-  | { action: 'register'; token: string; email: string; username: string };
+export type VerifyResult = { action: 'login' } | { action: 'two_factor' } | { action: 'register'; token: string; email: string; username: string };
 
 /** O estado do passo do código, guardado na instância do modal. */
 export interface MagicLinkState {
