@@ -29,6 +29,8 @@ class ForumResourceFields
             // O fórum e o admin escondem os campos de senha que só falhariam.
             Schema\Boolean::make('magicLinkPasswordless')
                 ->get(fn () => $this->magicLink->passwordless()),
+            Schema\Boolean::make('magicLinkCodeFirst')
+                ->get(fn () => $this->magicLink->codeFirst()),
             Schema\Integer::make('magicLinkCodeLength')
                 ->get(fn () => TokenProvider::CODE_LENGTH),
         ];

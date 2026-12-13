@@ -3,6 +3,8 @@ ramon-magic-link:
     settings:
       allow_password_label: Permitir login com senha
       allow_password_help: "Desligado (recomendado): os membros entram e se cadastram só com o código ou o link enviado por e-mail; o fórum não aceita, não guarda e não redefine senhas. Ligado: quem já tem senha continua podendo entrar com ela (e redefini-la); o cadastro e a troca de e-mail seguem com o código por e-mail."
+      code_first_label: Pedir primeiro o código por e-mail
+      code_first_help: "Só com Permitir login com senha ligado. Ligado: a janela de login pede só o e-mail ou o nome de usuário e envia um código, com um link para usar a senha. Desligado: o formulário de senha vem primeiro, com um link para receber um código por e-mail."
       token_lifetime_label: Validade do código e do link (minutos)
       token_lifetime_help: "Entre 5 e 1440 (24 horas). Depois do primeiro uso, o link ainda vale por 10 minutos, para que leitores de e-mail que o abrem antes não o gastem. Se o envio de e-mail quebrar, rode no servidor php flarum magic-link:login-url seguido do nome de usuário para ter um link de entrada."
 
@@ -10,6 +12,7 @@ ramon-magic-link:
     log_in:
       submit_button: Enviar código de acesso
       use_code_link: Receber um código de acesso por e-mail
+      use_password_link: Entrar com minha senha
 
     sign_up:
       submit_button: Continuar com e-mail
@@ -25,6 +28,15 @@ ramon-magic-link:
       resent_message: Um novo código está a caminho.
       change_email_link: Usar um endereço de e-mail diferente
       invalid_message: Este código é inválido ou expirou. Confira o e-mail mais recente ou peça um novo código.
+
+    two_factor:
+      heading: Autenticação em dois fatores
+      text: Digite o código do seu app autenticador ou um dos seus códigos de backup.
+      label: Código de autenticação
+      submit_button: Verificar
+      invalid_message: Este código não está certo. Confira o app autenticador e tente de novo.
+      expired_message: Este login expirou ou teve códigos errados demais. Peça um novo código por e-mail.
+      too_many_attempts_message: Tentativas demais. Espere alguns minutos e tente de novo.
 
     recaptcha:
       resend_text: Marque o reCAPTCHA para receber um novo código.

@@ -3,6 +3,8 @@ ramon-magic-link:
     settings:
       allow_password_label: Allow log in with password
       allow_password_help: "Off (recommended): members sign in and sign up only with the code or link sent by email; passwords are not accepted, stored or reset. On: members who already have a password can keep logging in with it (and reset it); sign up and email changes still use the email code."
+      code_first_label: Ask for the email code first
+      code_first_help: "Only with Allow log in with password on. On: the log in window asks only for the email or username and sends a code, with a link to use the password instead. Off: the password form comes first, with a link to email a code."
       token_lifetime_label: Code and link lifetime (minutes)
       token_lifetime_help: "Between 5 and 1440 (24 hours). After its first use a link keeps working for 10 more minutes, so email scanners that open it first don't use it up. If email delivery breaks, run php flarum magic-link:login-url followed by the username on the server to get a sign in link."
 
@@ -10,6 +12,7 @@ ramon-magic-link:
     log_in:
       submit_button: Send me a sign in code
       use_code_link: Email me a one-time login code
+      use_password_link: Log in with my password instead
 
     sign_up:
       submit_button: Continue with email
@@ -25,6 +28,15 @@ ramon-magic-link:
       resent_message: A new code is on its way.
       change_email_link: Use a different email address
       invalid_message: This code is invalid or has expired. Check the latest email or request a new code.
+
+    two_factor:
+      heading: Two-factor authentication
+      text: Enter the code from your authenticator app, or one of your backup codes.
+      label: Authentication code
+      submit_button: Verify
+      invalid_message: This code isn't right. Check your authenticator app and try again.
+      expired_message: This sign in expired or had too many wrong codes. Request a new code by email.
+      too_many_attempts_message: Too many attempts. Wait a few minutes and try again.
 
     recaptcha:
       resend_text: Complete the reCAPTCHA to get a new code.

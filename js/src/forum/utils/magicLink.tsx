@@ -13,7 +13,10 @@ export { passwordless };
 
 export type MagicLinkType = 'signin' | 'signup' | 'reauth';
 
-export type VerifyResult = { action: 'login' } | { action: 'register'; token: string; email: string; username: string };
+export type VerifyResult =
+  | { action: 'login' }
+  | { action: 'two_factor' }
+  | { action: 'register'; token: string; email: string; username: string };
 
 /** O estado do passo do código, guardado na instância do modal. */
 export interface MagicLinkState {
@@ -26,6 +29,11 @@ export interface MagicLinkState {
 
 /** Espera depois de pedir um código, antes de poder pedir outro. */
 const RESEND_DELAY = 30_000;
+
+/** Com a senha permitida, o login pede primeiro o código e deixa a senha como alternativa. */
+export function codeFirst(): boolean {
+  return !!app.forum.attribute<boolean>('magicLinkCodeFirst');
+}
 
 export function codeLength(): number {
   return app.forum.attribute<number>('magicLinkCodeLength') || 6;
@@ -132,6 +140,70 @@ export function verifyCode(state: MagicLinkState, errorHandler: (error: RequestE
     body: { ref: state.ref, code: state.code() },
     errorHandler,
   });
+}
+
+/**
+ * O código do app autenticador (ianm/twofactor), depois do código ou do link
+ * do e-mail, para contas que têm segundo fator.
+ */
+export function verifySecondFactor(code: string, errorHandler: (error: RequestError) => void): Promise<{ action: 'login' }> {
+  return app.request<{ action: 'login' }>({
+    method: 'POST',
+    url: app.forum.attribute<string>('baseUrl') + '/magic-link/two-factor',
+    body: { code },
+    errorHandler,
+  });
+}
+
+/** O login pendente venceu ou teve erros demais: só um código novo do e-mail resolve. */
+export function secondFactorExpired(error: RequestError): boolean {
+  return (error.response as any)?.errors?.[0]?.code === 'magic_link_two_factor_expired';
+}
+
+/** Abre o login já no passo do app autenticador (link do e-mail, cadastro de e-mail que já tinha conta). */
+export function openSecondFactorStep(): void {
+  app.modal.show(() => import('flarum/forum/components/LogInModal'), { magicLinkTwoFactor: true });
+}
+
+/**
+ * O passo do app autenticador. Um campo de texto, não as caixas por dígito,
+ * porque os códigos de backup também valem.
+ */
+export function addSecondFactorFields(items: ItemList<Mithril.Children>, code: Stream<string>, loading: boolean): void {
+  items.add(
+    'magicLinkTwoFactorHeading',
+    <h3 className="MagicLink-heading" dir="auto">
+      {app.translator.trans('ramon-magic-link.forum.two_factor.heading')}
+    </h3>,
+    50
+  );
+
+  items.add(
+    'magicLinkTwoFactorHint',
+    <p className="helpText MagicLink-hint" dir="auto">
+      {app.translator.trans('ramon-magic-link.forum.two_factor.text')}
+    </p>,
+    40
+  );
+
+  items.add(
+    'magicLinkTwoFactorCode',
+    <div className="Form-group">
+      <input
+        className="FormControl MagicLink-twoFactorCode"
+        name="magicLinkTwoFactorCode"
+        type="text"
+        autocomplete="one-time-code"
+        autocapitalize="off"
+        spellcheck={false}
+        aria-label={extractText(app.translator.trans('ramon-magic-link.forum.two_factor.label'))}
+        placeholder={extractText(app.translator.trans('ramon-magic-link.forum.two_factor.label'))}
+        bidi={code}
+        disabled={loading}
+      />
+    </div>,
+    30
+  );
 }
 
 /** Bilhete que o servidor aceita no lugar da senha atual (trocar e-mail, apagar a conta). */

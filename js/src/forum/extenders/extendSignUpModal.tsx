@@ -7,6 +7,7 @@ import {
   addCodeFields,
   createState,
   honeypotField,
+  openSecondFactorStep,
   recaptchaErrorAlert,
   recaptchaFor,
   recaptchaIsCheckbox,
@@ -130,6 +131,12 @@ export default function extendSignUpModal() {
       // O e-mail já tinha conta: o código era de login e a pessoa já entrou.
       if (result.action === 'login') {
         window.location.reload();
+        return;
+      }
+
+      // A conta tem app autenticador: o login termina no passo dele.
+      if (result.action === 'two_factor') {
+        openSecondFactorStep();
         return;
       }
 
