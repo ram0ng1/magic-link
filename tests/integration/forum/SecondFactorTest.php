@@ -130,6 +130,8 @@ class SecondFactorTest extends MagicLinkTestCase
 
     public function test_conta_nunca_confirmada_perde_o_segundo_fator_de_quem_a_criou(): void
     {
+        // O banco só existe depois que o app sobe.
+        $this->app();
         User::query()->whereKey(2)->update(['is_email_confirmed' => false]);
 
         $this->assertSame(['action' => 'login'], $this->json($this->verifyFor('normal')));
